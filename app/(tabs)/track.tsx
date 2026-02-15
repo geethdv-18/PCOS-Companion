@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Platform, ActivityIndicator, Image, Alert } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Platform, ActivityIndicator, Image, Alert, TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -244,31 +244,68 @@ export default function TrackScreen() {
           {analysisResult && (
             <View style={styles.card}>
               {photoUri && <Image source={{ uri: photoUri }} style={styles.photoThumb} />}
-              <Text style={styles.foodName}>{analysisResult.name}</Text>
-              <View style={[styles.ratingBadge, { backgroundColor: getRatingStyle(analysisResult.rating).bg }]}>
+              
+              <Text style={styles.label}>FOOD NAME</Text>
+              <TextInput
+                style={styles.editInput}
+                value={analysisResult.name}
+                onChangeText={(text) => setAnalysisResult({ ...analysisResult, name: text })}
+                placeholder="Food name"
+              />
+
+              <View style={[styles.ratingBadge, { backgroundColor: getRatingStyle(analysisResult.rating).bg, marginTop: 12 }]}>
                 <Text style={[styles.ratingText, { color: getRatingStyle(analysisResult.rating).text }]}>
                   {getRatingStyle(analysisResult.rating).label}
                 </Text>
               </View>
+
               <View style={styles.macroGrid}>
                 <View style={styles.macroItem}>
-                  <Text style={styles.macroValue}>{analysisResult.calories}</Text>
                   <Text style={styles.macroLabel}>Calories</Text>
+                  <TextInput
+                    style={styles.macroEditInput}
+                    value={String(analysisResult.calories)}
+                    onChangeText={(text) => setAnalysisResult({ ...analysisResult, calories: parseInt(text) || 0 })}
+                    keyboardType="numeric"
+                  />
                 </View>
                 <View style={styles.macroItem}>
-                  <Text style={styles.macroValue}>{analysisResult.protein}g</Text>
-                  <Text style={styles.macroLabel}>Protein</Text>
+                  <Text style={styles.macroLabel}>Protein (g)</Text>
+                  <TextInput
+                    style={styles.macroEditInput}
+                    value={String(analysisResult.protein)}
+                    onChangeText={(text) => setAnalysisResult({ ...analysisResult, protein: parseFloat(text) || 0 })}
+                    keyboardType="numeric"
+                  />
                 </View>
                 <View style={styles.macroItem}>
-                  <Text style={styles.macroValue}>{analysisResult.carbs}g</Text>
-                  <Text style={styles.macroLabel}>Carbs</Text>
+                  <Text style={styles.macroLabel}>Carbs (g)</Text>
+                  <TextInput
+                    style={styles.macroEditInput}
+                    value={String(analysisResult.carbs)}
+                    onChangeText={(text) => setAnalysisResult({ ...analysisResult, carbs: parseFloat(text) || 0 })}
+                    keyboardType="numeric"
+                  />
                 </View>
                 <View style={styles.macroItem}>
-                  <Text style={styles.macroValue}>{analysisResult.fat}g</Text>
-                  <Text style={styles.macroLabel}>Fat</Text>
+                  <Text style={styles.macroLabel}>Fat (g)</Text>
+                  <TextInput
+                    style={styles.macroEditInput}
+                    value={String(analysisResult.fat)}
+                    onChangeText={(text) => setAnalysisResult({ ...analysisResult, fat: parseFloat(text) || 0 })}
+                    keyboardType="numeric"
+                  />
                 </View>
               </View>
-              <Text style={styles.giNote}>{analysisResult.gi_note}</Text>
+
+              <Text style={styles.label}>PCOS NOTE</Text>
+              <TextInput
+                style={[styles.editInput, { height: 60, textAlignVertical: 'top' }]}
+                value={analysisResult.gi_note}
+                onChangeText={(text) => setAnalysisResult({ ...analysisResult, gi_note: text })}
+                multiline
+                placeholder="Notes about GI and PCOS compatibility"
+              />
 
               <View style={styles.mealTypeRow}>
                 {['breakfast', 'lunch', 'dinner', 'snack'].map(mt => (
@@ -522,4 +559,14 @@ const styles = StyleSheet.create({
     gap: 6, marginTop: 12, paddingVertical: 8,
   },
   undoBtnText: { fontSize: 12, color: colors.textLight },
+  editInput: {
+    borderWidth: 1, borderColor: colors.border, borderRadius: 8,
+    paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, color: colors.text,
+    backgroundColor: colors.bg,
+  },
+  macroEditInput: {
+    fontSize: 16, fontWeight: '700', color: colors.text,
+    width: '100%', textAlign: 'center',
+    paddingVertical: 4,
+  },
 });
