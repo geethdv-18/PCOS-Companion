@@ -1,12 +1,11 @@
-// template
-const tintColorLight = "#2f95dc";
+import { colors } from './tokens';
 
 export default {
   light: {
-    text: "#000",
-    background: "#fff",
-    tint: tintColorLight,
-    tabIconDefault: "#ccc",
-    tabIconSelected: tintColorLight,
+    text: colors.text,
+    background: colors.bg,
+    tint: colors.rose,
+    tabIconDefault: colors.textLight,
+    tabIconSelected: colors.rose,
   },
 };
