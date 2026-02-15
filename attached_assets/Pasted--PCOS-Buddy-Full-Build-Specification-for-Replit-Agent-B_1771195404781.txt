@@ -1,0 +1,807 @@
+# PCOS Buddy — Full Build Specification for Replit Agent
+
+Build a mobile app called "PCOS Buddy" — a daily health tracker designed specifically for women with PCOS (Polycystic Ovary Syndrome). This is a React Native app using Expo, built on Replit, testable on a real phone via Expo Go. Select "Mobile app" as the app type when creating the project.
+
+---
+
+## TECH STACK
+
+- **Frontend:** React Native with Expo (managed workflow), Expo Router for navigation
+- **Backend:** Node.js + Express REST API (runs on Replit alongside the mobile app)
+- **Database:** PostgreSQL (use Replit's built-in PostgreSQL)
+- **AI:** Google Gemini API (gemini-2.5-flash) for food photo analysis — FREE tier, no cost
+- **PDF Export:** Use expo-print + expo-sharing for doctor summary generation
+- **Auth:** Simple email/password with bcrypt + JWT (no OAuth needed for MVP)
+- **Camera:** expo-image-picker for food photo capture
+- **Local Cache:** @react-native-async-storage/async-storage for offline caching of today's data
+
+---
+
+## DESIGN SYSTEM — CRITICAL, FOLLOW EXACTLY
+
+This app must look minimal, clean, and premium. Think Apple Health meets private journal. NOT colorful, NOT emoji-heavy, NOT playful-looking (except for the cat companion).
+
+### Color Palette
+
+Store these in `constants/tokens.js` as a plain JavaScript object:
+
+```javascript
+// constants/tokens.js
+export const colors = {
+  // ACCENT (only real color in app)
+  rose: '#C4848E',           // buttons, progress bars, active states
+  roseDark: '#A66B74',       // text on pink backgrounds
+  roseLight: '#F3E4E7',      // light pink backgrounds, blush
+  roseSoft: '#FAF4F5',       // barely-pink highlight cards
+
+  // NEUTRALS
+  bg: '#FAFAF9',             // screen background
+  card: '#FFFFFF',           // card background
+  text: '#1C1C1E',          // primary text
+  textMid: '#6B6B6F',       // secondary text
+  textLight: '#A0A0A5',     // tertiary text, labels
+  border: '#EBEBED',        // card borders
+  subtle: '#F2F2F3',        // inactive buttons, dividers
+
+  // SEMANTIC (only for data labels, NEVER decoration)
+  green: '#5A9E6F',
+  greenBg: '#EDF5F0',
+  yellow: '#B89230',
+  yellowBg: '#FBF6EA',
+  red: '#C25B5B',
+
+  // CAT COLORS
+  catFur: '#DDD0C8',
+  catDark: '#C7B9B0',
+  catNose: '#E8A0A0',
+  catCheek: '#F0C4C4',
+  catEye: '#4A4540',
+};
+```
+
+### Typography
+
+Use the platform's default system font. Do NOT install custom fonts:
+```
+// React Native uses the system font by default — no fontFamily needed
+// On iOS this is SF Pro, on Android it's Roboto
+```
+
+Hierarchy (all values are unitless — React Native uses density-independent pixels):
+- Page title: fontSize 22, fontWeight '800', color --text
+- Section header: fontSize 16, fontWeight '700', color --text
+- Card title: fontSize 13, fontWeight '600', color --text
+- Body text: fontSize 12, fontWeight '400', color --text-mid
+- Labels: fontSize 10, fontWeight '600', textTransform 'uppercase', letterSpacing 0.5, color --text-light
+- Captions: fontSize 9, fontWeight '400', color --text-light
+
+### Component Rules
+
+- **Cards:** background white, 1px border --border, borderRadius 12, padding 10-12. NO shadows. NO gradients. Use React Native `View` with `StyleSheet`.
+- **Highlight cards:** background --rose-soft, border 1px solid --rose-light
+- **Buttons (filled):** background --rose, color white, borderRadius 8, fontWeight 600. Use `TouchableOpacity` or `Pressable`.
+- **Buttons (ghost):** background transparent, border 1px solid --border, color --text
+- **Progress bars:** height 4, borderRadius 99, background --subtle, fill --rose. Use a `View` inside a `View`.
+- **Inputs:** 1px border, 8px radius, no shadow. Use React Native `TextInput`.
+- **Zero emojis in the UI.** No emoji for mood, sleep, sections, or buttons. Use text labels only.
+- **The cat SVG is the ONLY illustrated element in the entire app.** Use `react-native-svg` for the cat.
+- **Maximum whitespace.** When in doubt, add more space.
+- **Use `StyleSheet.create()` for all styles.** Do NOT use inline style objects repeatedly — define them once in a StyleSheet.
+
+---
+
+## APP STRUCTURE — 4 TABS
+
+Bottom tab navigation with 4 tabs: Home, Track, Cycle, Profile.
+Active tab text color: --rose. Inactive: --text-light.
+
+### Tab 1: HOME (default landing page)
+
+The daily dashboard. This is the screen she opens every morning and evening.
+
+**Components top to bottom:**
+
+1. **Greeting header**
+   - "Good morning, {name}" or "Good evening, {name}" (based on time: before 4pm = morning, after = evening)
+   - Date below in --text-light: "Sunday, Feb 15"
+
+2. **Streak card** (highlight card with --rose-soft background)
+   - Large number: "7 days" in 24px weight 800
+   - Subtext: "Grace day available" or streak count
+   - No emoji, no flame icon, just the number
+
+3. **Cat status card** (white card)
+   - Cat SVG on the left (56px size)
+   - Right side: state label ("Napping", "Waking up", etc.), completion %, 5 small progress segments
+   - See CAT COMPANION section below for full spec
+
+4. **Time-aware check-in card** (white card)
+   - MORNING (before 4pm): Sleep check-in
+     - Label: "HOW DID YOU SLEEP?" (uppercase, 10px)
+     - 5 text buttons in a row: Rough | Poor | Okay | Good | Great
+     - Selected button: background --rose, text white. Others: background --subtle, text --text-mid
+     - Below: hour stepper with minus/plus buttons and "7.5h" display
+     - Auto-saves on tap (no submit button)
+   - EVENING (after 4pm): Mood check-in
+     - Label: "HOW ARE YOU FEELING?"
+     - 5 text buttons: Rough | Low | Okay | Good | Great
+     - Optional energy bar below (5 thin segments, tap to set level)
+
+5. **Water tracker card** (white card)
+   - Label "WATER" + current/goal: "750 / 2000 ml"
+   - 4px progress bar
+   - Two buttons: "+ 250ml" (subtle background) and "+ 500ml" (rose-light background)
+
+6. **Today's checklist** (white card, only show if some tasks incomplete)
+   - 5 small chips: Sleep | Suppl. | Food | Water | Mood
+   - Completed = rose-light background with checkmark. Incomplete = subtle background.
+
+### Tab 2: TRACK
+
+Sub-tab navigation at top: **Food | Supplements | Water**
+Pill-style toggle buttons. Active: --rose background, white text. Inactive: --subtle.
+
+**Food sub-tab:**
+1. Camera button — large, centered, --rose background, "Snap a photo" text. When tapped, opens device camera using `expo-image-picker` with `launchCameraAsync()`. Request camera permissions first with `requestCameraPermissionsAsync()`.
+2. After photo taken, show loading state: photo thumbnail + "Analyzing your meal..." shimmer
+3. AI result card:
+   - Food name in 16px weight 700
+   - PCOS rating badge: "PCOS-friendly" (green-bg) or "Moderate" (yellow-bg) or "Limit" (red background with white text)
+   - 2x2 grid: Calories, Protein, Carbs, Fat
+   - GI note in small text: "Low glycemic — great for insulin management" (or appropriate note)
+   - "Log this" filled button + "Retake" ghost button
+4. Today's meals list below (breakfast, lunch, dinner, snack sections)
+
+**Supplements sub-tab:**
+1. Morning section header + Evening section header
+2. Each supplement = a row with checkbox + supplement name
+3. When checked, text gets strikethrough + checkbox fills rose
+4. Adherence stat at bottom: "23 of 30 days this month" with thin progress bar
+5. "Edit supplements" link to go to settings
+
+**Water sub-tab:**
+1. Large circular progress indicator (ring/arc) showing current vs goal
+2. Current amount in large centered text
+3. +250ml and +500ml buttons
+4. Today's log below with timestamps: "9:15 AM — 500ml", "11:30 AM — 250ml", etc.
+5. Undo last entry button (ghost style)
+
+### Tab 3: CYCLE
+
+Period calendar and flow logging.
+
+1. **Month calendar grid**
+   - 7-column grid (S M T W T F S)
+   - Month/year header with left/right navigation arrows
+   - Today: small rose dot below date number
+   - Period days: rose-soft (#FAF4F5) background + small filled rose circle
+   - Tap any day to open flow logger
+
+2. **Flow logger** (appears below calendar when day is tapped)
+   - 4 chip buttons: Spotting | Light | Medium | Heavy
+   - Tap to select, tap again to clear
+   - Auto-saves on selection
+
+3. **Period history list** (below calendar)
+   - Each entry: date range + duration + flow pattern
+   - Example: "Jan 2 – Jan 6 (5 days)"
+   - Show last 6 periods
+
+4. **CRITICAL: No period predictions.** PCOS means irregular cycles. Predicting wrong dates breaks trust. Show a small note: "We don't predict your next period because PCOS cycles are naturally irregular."
+
+### Tab 4: PROFILE
+
+1. **User header**
+   - Name in 22px weight 800
+   - "Tracking for X days" subtext
+   - Cat avatar (current state, small)
+
+2. **Doctor summary section**
+   - "Share with Doctor" heading
+   - Preview card showing summary highlights
+   - Two buttons: "Download PDF" (filled) + "Share" (ghost)
+   - See DOCTOR EXPORT section below
+
+3. **Settings**
+   - Water goal (ml stepper)
+   - Edit supplement list
+   - Cat companion toggle (on/off)
+   - Account settings
+   - "About PCOS Buddy" link
+
+---
+
+## CAT COMPANION — FULL SPECIFICATION
+
+### Visual Design
+
+The cat is an SVG component with 5 states. It must look CUTE, not scary. Think Pusheen — round, blobby, soft.
+
+**Shape rules:**
+- Body = overlapping circles and ellipses. ZERO triangles. ZERO sharp angles.
+- Ears = circular bumps on head outline (NOT pointed triangles)
+- Tail = thick (strokeWidth 6-7) with round strokeLinecap
+- Everything is curves
+
+**Colors:**
+- Body fur: warm taupe #DDD0C8
+- Subtle stripes: #C7B9B0 at 20-30% opacity on forehead
+- Inner ears: pink #F3E4E7
+- Nose: small pink circle #E8A0A0
+- Eyes when closed: simple horizontal dashes or upward curves
+- Eyes when open: large white circles with #4A4540 brown pupils and white shine dots
+- Blush cheeks: pink #F0C4C4, only appears at 75%+ completion
+- Paw pads: tiny pink circles, only at 100%
+- Sparkles: small #C4848E circles near cat, only at 100%
+
+### 5 States Based on Daily Completion %
+
+| Completion | State | Visual |
+|---|---|---|
+| 0% | Napping | Curled up horizontal blob, closed dash eyes, "z z" text, tail wrapped around body |
+| 25% | Waking up | Sitting upright, half-closed dash eyes, droopy posture, no blush |
+| 50% | Curious | Sitting upright, big round open eyes with shine dots, whisker dots, tail curving up |
+| 75% | Playful | Happy curved eyes (upward arc, not dashes), blush cheeks appear, one paw raised, wide tail curl |
+| 100% | Purring | Big happy curved eyes, strong blush, wide smile, paw pads visible, sparkles around cat, tail high S-curve |
+
+### Daily Completion Calculation
+
+Each task = 20% of daily completion. Tasks reset every day at midnight.
+
+| Task | How it's completed | Weight |
+|---|---|---|
+| Log sleep | Tap any sleep quality button + set hours | 20% |
+| Take supplements | Check off >50% of configured supplement list | 20% |
+| Log a meal | Log at least 1 food entry via photo or manual | 20% |
+| Hit water goal | Reach configured water goal (e.g. 2000ml) | 20% |
+| Mood check-in | Tap any mood button | 20% |
+
+### Daily Reset Rules
+
+- Cat resets to "Napping" (0%) every morning at midnight local time
+- No lifetime XP. No levels. No accumulation. Each day is fresh.
+- The worst state (napping) is a peaceful sleeping cat, NOT a sad/hungry/angry cat
+- NEVER use guilt language: no "your cat is hungry", no "your cat misses you"
+- The cat is optional — user can toggle it off in Profile settings
+- Streak counter is separate from the cat and tracks consecutive days of 100% completion
+
+### Streak System
+
+- Streak increments when previous day reached 100% completion
+- 1 "grace day" per 7-day streak: if she misses one day within a 7-day period, streak doesn't break
+- Grace day regenerates every 7 consecutive days
+- Display: just "7 days" in large text on highlight card. No fire emoji, no exclamation marks.
+
+---
+
+## DOCTOR SUMMARY EXPORT
+
+Generate a clean, clinical-looking PDF summary that she can show her doctor.
+
+### Summary Content (aggregated from selected date range)
+
+**GET /api/export/summary?from=YYYY-MM-DD&to=YYYY-MM-DD**
+
+Sections:
+
+1. **CYCLE HISTORY**
+   - Last 3 period entries with dates and duration
+   - Average cycle length
+   - Flow duration average
+
+2. **NUTRITION**
+   - Average daily calories
+   - % of meals rated "PCOS-friendly" vs "Moderate" vs "Limit"
+   - Most frequently logged foods
+
+3. **WATER INTAKE**
+   - Average daily intake
+   - % of days water goal was met
+
+4. **MOOD & SLEEP**
+   - Average mood score (1-5)
+   - Average sleep quality (1-5) and hours
+   - Number of days energy was logged as 1-2 (low)
+
+5. **SUPPLEMENTS**
+   - Per-supplement adherence % over period
+   - Thin progress bars for each
+
+### PDF Design
+
+- Clean clinical document. Uppercase section headers (10px, letter-spacing 0.5).
+- Plain text data. Thin 3px progress bars where relevant.
+- NO colored borders, NO emoji section icons.
+- Medical disclaimer at bottom: "This is a self-reported tracking summary, not a medical document. Please consult your healthcare provider for diagnosis and treatment."
+- Two buttons on the preview screen: "Download PDF" (filled rose) + "Share" (ghost, uses `expo-sharing` to open native share sheet)
+
+---
+
+## API ROUTES
+
+All routes prefixed with /api. Auth required on all except /auth routes.
+
+### Authentication
+```
+POST /api/auth/register    { email, password, name }
+POST /api/auth/login       { email, password } → { token, user }
+GET  /api/auth/me          → { user } (verify JWT)
+```
+
+### Onboarding / User Settings
+```
+PUT  /api/user/onboarding  { name, pcosStatus, supplements[], waterGoal, cycleLength }
+PUT  /api/user/settings     { waterGoal, supplements[], catEnabled, ... }
+GET  /api/user/profile      → full user profile
+```
+
+### Daily Logs (the main data endpoint)
+```
+GET  /api/daily/:date                → full day data
+PUT  /api/daily/:date/sleep          { quality: 1-5, hours: number }
+PUT  /api/daily/:date/mood           { score: 1-5, energy: 1-5 }
+PUT  /api/daily/:date/water          { amount: number }  (adds to daily total)
+DELETE /api/daily/:date/water/last   (undo last water entry)
+PUT  /api/daily/:date/supplements    { supplementId: boolean, ... }
+```
+
+Response for GET /api/daily/:date includes:
+```json
+{
+  "date": "2026-02-15",
+  "sleep": { "quality": 4, "hours": 7.5 },
+  "mood": { "score": 4, "energy": 4 },
+  "water": { "total": 1500, "goal": 2000, "entries": [{ "amount": 500, "time": "09:15" }] },
+  "supplements": { "inositol": true, "vitamin-d": true, "omega3": false },
+  "food": [{ "id": 1, "name": "Chicken rice bowl", "calories": 520, "rating": "moderate", "time": "12:30" }],
+  "completion": { "pct": 60, "tasks": { "sleep": true, "supplements": false, "food": true, "water": false, "mood": true } },
+  "catState": "curious",
+  "streak": { "current": 7, "graceAvailable": true }
+}
+```
+
+### Food / Photo Analysis
+```
+POST /api/food/analyze     { image: base64 }  → AI analysis result
+POST /api/food/log         { date, name, calories, protein, carbs, fat, rating, giNote, mealType }
+GET  /api/food/:date       → all food entries for date
+DELETE /api/food/:id       → delete entry
+```
+
+### Cycle / Period
+```
+GET  /api/cycle/calendar/:year/:month  → period entries for month
+PUT  /api/cycle/log        { date, flow: 'spotting'|'light'|'medium'|'heavy' }
+DELETE /api/cycle/:date    → remove period entry for date
+GET  /api/cycle/history    → last 12 period entries with stats
+```
+
+### Export
+```
+GET /api/export/summary?from=YYYY-MM-DD&to=YYYY-MM-DD  → PDF binary
+```
+
+---
+
+## DATABASE SCHEMA
+
+```sql
+CREATE TABLE users (
+  id SERIAL PRIMARY KEY,
+  email VARCHAR(255) UNIQUE NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  name VARCHAR(100) NOT NULL,
+  pcos_status VARCHAR(20) DEFAULT 'tracking',
+  water_goal INT DEFAULT 2000,
+  cat_enabled BOOLEAN DEFAULT true,
+  onboarding_complete BOOLEAN DEFAULT false,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE supplement_configs (
+  id SERIAL PRIMARY KEY,
+  user_id INT REFERENCES users(id),
+  name VARCHAR(100) NOT NULL,
+  time_of_day VARCHAR(10) DEFAULT 'morning',
+  active BOOLEAN DEFAULT true
+);
+
+CREATE TABLE daily_logs (
+  id SERIAL PRIMARY KEY,
+  user_id INT REFERENCES users(id),
+  date DATE NOT NULL,
+  sleep_quality INT,
+  sleep_hours DECIMAL(3,1),
+  mood_score INT,
+  energy_level INT,
+  water_total INT DEFAULT 0,
+  completion_pct INT DEFAULT 0,
+  streak_count INT DEFAULT 0,
+  grace_days INT DEFAULT 0,
+  UNIQUE(user_id, date)
+);
+
+CREATE TABLE water_entries (
+  id SERIAL PRIMARY KEY,
+  user_id INT REFERENCES users(id),
+  date DATE NOT NULL,
+  amount INT NOT NULL,
+  logged_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE food_entries (
+  id SERIAL PRIMARY KEY,
+  user_id INT REFERENCES users(id),
+  date DATE NOT NULL,
+  name VARCHAR(255) NOT NULL,
+  calories INT,
+  protein DECIMAL(5,1),
+  carbs DECIMAL(5,1),
+  fat DECIMAL(5,1),
+  rating VARCHAR(20),
+  gi_note TEXT,
+  meal_type VARCHAR(20),
+  photo_url TEXT,
+  logged_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE supplement_logs (
+  id SERIAL PRIMARY KEY,
+  user_id INT REFERENCES users(id),
+  supplement_id INT REFERENCES supplement_configs(id),
+  date DATE NOT NULL,
+  taken BOOLEAN DEFAULT false,
+  UNIQUE(user_id, supplement_id, date)
+);
+
+CREATE TABLE period_entries (
+  id SERIAL PRIMARY KEY,
+  user_id INT REFERENCES users(id),
+  date DATE NOT NULL,
+  flow VARCHAR(20) NOT NULL,
+  UNIQUE(user_id, date)
+);
+
+CREATE TABLE streaks (
+  id SERIAL PRIMARY KEY,
+  user_id INT REFERENCES users(id),
+  current_streak INT DEFAULT 0,
+  longest_streak INT DEFAULT 0,
+  grace_days_remaining INT DEFAULT 0,
+  last_complete_date DATE
+);
+```
+
+---
+
+## FOOD PHOTO ANALYSIS — GOOGLE GEMINI API INTEGRATION
+
+When user uploads a food photo, send it to Gemini Flash API from the backend. This uses the FREE tier — no payment needed.
+
+```javascript
+// server/services/aiFood.js
+const { GoogleGenerativeAI } = require('@google/generative-ai');
+const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+
+async function analyzeFood(base64Image) {
+  const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+
+  const result = await model.generateContent([
+    {
+      inlineData: {
+        mimeType: 'image/jpeg',
+        data: base64Image,
+      },
+    },
+    {
+      text: `Analyze this food photo. Return ONLY valid JSON with no other text, no markdown backticks:
+{
+  "name": "food name",
+  "calories": estimated_number,
+  "protein": grams_number,
+  "carbs": grams_number,
+  "fat": grams_number,
+  "rating": "good" or "moderate" or "limit",
+  "gi_note": "one sentence about glycemic impact for someone with PCOS"
+}
+
+Rating criteria for PCOS:
+- "good": Low GI, anti-inflammatory, high fiber, lean protein, healthy fats
+- "moderate": Medium GI, fine in moderation
+- "limit": High GI, high dairy, highly processed, high sugar, inflammatory`,
+    },
+  ]);
+
+  const text = result.response.text();
+  // Strip markdown code fences if present
+  const clean = text.replace(/```json\n?|```\n?/g, '').trim();
+  return JSON.parse(clean);
+}
+
+module.exports = { analyzeFood };
+```
+
+Get your free API key at https://aistudio.google.com/apikey — no credit card needed.
+Store GEMINI_API_KEY in Replit Secrets.
+
+---
+
+## COMPLETION & STREAK CALCULATION
+
+```javascript
+// server/services/completion.js
+function calculateCompletion(dailyLog, supplementLogs, foodEntries, waterTotal, waterGoal) {
+  let completed = 0;
+  const tasks = {};
+
+  tasks.sleep = dailyLog.sleep_quality !== null;
+  if (tasks.sleep) completed += 20;
+
+  const totalSupplements = supplementLogs.length;
+  const takenCount = supplementLogs.filter(s => s.taken).length;
+  tasks.supplements = totalSupplements > 0 && (takenCount / totalSupplements) > 0.5;
+  if (tasks.supplements) completed += 20;
+
+  tasks.food = foodEntries.length > 0;
+  if (tasks.food) completed += 20;
+
+  tasks.water = waterTotal >= waterGoal;
+  if (tasks.water) completed += 20;
+
+  tasks.mood = dailyLog.mood_score !== null;
+  if (tasks.mood) completed += 20;
+
+  const catState = completed >= 100 ? 'purring'
+    : completed >= 75 ? 'playful'
+    : completed >= 50 ? 'curious'
+    : completed >= 25 ? 'sleepy'
+    : 'sleeping';
+
+  return { pct: completed, tasks, catState };
+}
+```
+
+---
+
+## ONBOARDING FLOW
+
+5-step flow shown only on first login. Each step is a full-screen card with one question.
+
+1. **Welcome** — "Welcome to PCOS Buddy" + "Your daily health companion" + "Get started" button
+2. **Name** — "What should we call you?" + text input
+3. **PCOS Status** — "Have you been diagnosed with PCOS?" + 3 options: "Yes, diagnosed" | "I suspect I might" | "Just tracking my health"
+4. **Supplements** — "Taking any supplements?" + chip grid of common PCOS supplements (Inositol, NAC, Omega-3, Vitamin D, CoQ10, Probiotics, Berberine, Spearmint Tea, Magnesium, Zinc, Iron, Folic Acid) + "Add custom" option + "Not yet" skip link
+5. **Water Goal** — "Daily water goal" + stepper defaulting to 2000ml (range 1000-4000, step 250)
+
+Progress dots at top showing current step. Each step has "Back" (ghost) and "Continue" (filled rose) buttons. Final step has "Start Tracking" button.
+
+---
+
+## REACT NATIVE LAYOUT RULES
+
+- This is a native app — use `View`, `Text`, `ScrollView`, `TouchableOpacity`, `FlatList` etc. NOT HTML elements.
+- Use `SafeAreaView` from `react-native-safe-area-context` to handle notches and status bars
+- Bottom tab bar: use `@react-navigation/bottom-tabs` with `createBottomTabNavigator`
+- All touch targets minimum 44pt
+- Cards have 10-14 horizontal padding
+- Use `Dimensions.get('window')` if you need screen dimensions
+- Use `KeyboardAvoidingView` on screens with text inputs
+- Use `ScrollView` for Home and Profile screens (they scroll vertically)
+- Use `react-native-svg` for the cat SVG component
+
+---
+
+## FILE STRUCTURE
+
+```
+pcos-buddy/
+├── app/                          (Expo Router file-based routing)
+│   ├── _layout.jsx               (Root layout with AuthContext provider)
+│   ├── index.jsx                 (Entry — redirect to login or tabs)
+│   ├── login.jsx
+│   ├── onboarding.jsx
+│   └── (tabs)/
+│       ├── _layout.jsx           (Bottom tab navigator)
+│       ├── index.jsx             (Home tab)
+│       ├── track.jsx             (Track tab)
+│       ├── cycle.jsx             (Cycle tab)
+│       └── profile.jsx           (Profile tab)
+├── components/
+│   ├── Cat.jsx                   (SVG with 5 states using react-native-svg)
+│   ├── CatStatus.jsx
+│   ├── SleepCheckin.jsx
+│   ├── MoodCheckin.jsx
+│   ├── WaterTracker.jsx
+│   ├── WaterRing.jsx
+│   ├── SupplementList.jsx
+│   ├── FoodCamera.jsx            (expo-image-picker + AI analysis)
+│   ├── FoodResultCard.jsx
+│   ├── StreakCard.jsx
+│   ├── CalendarGrid.jsx
+│   ├── FlowLogger.jsx
+│   ├── DoctorSummary.jsx         (expo-print + expo-sharing)
+│   └── CompletionChecklist.jsx
+├── context/
+│   └── AuthContext.jsx
+├── api/
+│   └── client.js                 (fetch wrapper with JWT)
+├── constants/
+│   └── tokens.js                 (color palette, spacing, typography)
+├── app.json                      (Expo config)
+├── server/
+│   ├── index.js                  (Express app)
+│   ├── middleware/
+│   │   └── auth.js
+│   ├── routes/
+│   │   ├── auth.js
+│   │   ├── user.js
+│   │   ├── daily.js
+│   │   ├── food.js
+│   │   ├── cycle.js
+│   │   ├── supplements.js
+│   │   └── export.js
+│   ├── services/
+│   │   ├── aiFood.js             (Gemini Flash Vision)
+│   │   ├── completion.js
+│   │   ├── streak.js
+│   │   └── pdfExport.js
+│   └── db/
+│       ├── schema.sql
+│       └── queries.js
+└── package.json
+```
+
+---
+
+## KEY INTERACTIONS — GET THESE RIGHT
+
+### Water Quick-Add (Home screen)
+1. User taps "+ 500ml"
+2. POST /api/daily/:date/water { amount: 500 }
+3. Server adds water_entry, updates daily_logs.water_total, recalculates completion
+4. Returns updated { water: { total, goal, entries }, completion: { pct, tasks, catState } }
+5. Client updates water progress bar AND cat state with smooth Animated transition
+6. If water goal just reached: briefly flash green checkmark
+
+### Food Photo Flow
+1. User taps camera button on Track > Food
+2. App calls `ImagePicker.launchCameraAsync({ quality: 0.7, base64: true })` from expo-image-picker
+3. Client shows photo thumbnail + "Analyzing..." shimmer
+4. POST /api/food/analyze { image: base64String }
+5. Server calls Gemini Flash Vision API, returns structured food data
+6. Client shows FoodResultCard with name, rating badge, macros grid, GI note
+7. User taps "Log this" — POST /api/food/log with the data + selected meal type
+8. Food appears in today's meal list, completion recalculates
+
+### Cat State Transition
+- When completion % changes, cat SVG should smoothly transition between states
+- Use React Native `Animated` API with 300ms easing transitions
+- At 100% completion, show a brief sparkle animation (3 small pink dots appear and fade)
+
+### Period Logging
+1. User taps a date on calendar
+2. Flow chips appear below calendar
+3. User taps "Medium"
+4. PUT /api/cycle/log { date: "2026-02-15", flow: "medium" }
+5. Calendar updates to show rose-soft background on that date
+6. Tapping same flow chip again clears it (DELETE /api/cycle/:date)
+
+---
+
+## THINGS TO ABSOLUTELY NOT DO
+
+1. Do NOT add emojis anywhere in the UI. Not for mood, sleep, sections, or buttons.
+2. Do NOT use bright colors. Only --rose as accent. Everything else is grayscale.
+3. Do NOT add shadows to cards. Only 1px borders.
+4. Do NOT predict period dates. PCOS = irregular. Show history only.
+5. Do NOT use guilt language for the cat. "Napping" not "hungry" or "sad."
+6. Do NOT add a loading skeleton that's colorful. Use subtle gray pulse animation.
+7. Do NOT add sound effects or complex animations. Keep it quiet and calm.
+8. Do NOT add ads or ad placeholders.
+9. Do NOT make the cat look scary. Round shapes only, warm taupe color, pink accents.
+10. Do NOT use custom fonts. System fonts only.
+
+---
+
+## BUILD ORDER (follow this sequence)
+
+1. **Expo project setup** — Initialize Expo project, install dependencies, configure app.json
+2. **Database + Auth** — Set up PostgreSQL schema, register/login endpoints, JWT middleware
+3. **Onboarding** — 5-step flow, save user preferences
+4. **Tab navigation** — Set up @react-navigation/bottom-tabs with 4 tabs
+5. **Home screen** — Greeting, streak card, cat status card (start with static placeholder), sleep/mood check-in, water quick-add
+6. **Water tracker** — Full water sub-tab with ring, add buttons, log
+7. **Supplement system** — Config during onboarding, daily checklist, adherence stat
+8. **Food photo** — expo-image-picker camera capture, Gemini API integration, result card, meal log
+9. **Cat SVG** — Implement all 5 states with react-native-svg, wire to completion %
+10. **Completion engine** — Calculate daily %, update cat state, streak logic
+11. **Period calendar** — Month grid, flow logging, history list
+12. **Doctor export** — Summary aggregation, expo-print PDF, expo-sharing
+13. **Polish** — Animated transitions, error states, empty states, loading states
+
+---
+
+## KEY DEPENDENCIES TO INSTALL
+
+```bash
+# Navigation
+npx expo install @react-navigation/native @react-navigation/bottom-tabs react-native-screens react-native-safe-area-context
+
+# Expo modules
+npx expo install expo-router expo-image-picker expo-print expo-sharing expo-constants
+
+# SVG for cat
+npx expo install react-native-svg
+
+# Storage
+npx expo install @react-native-async-storage/async-storage
+
+# Server-side (in server/ directory)
+npm install express pg bcryptjs jsonwebtoken cors @google/generative-ai
+```
+
+---
+
+## ENVIRONMENT VARIABLES (set in Replit Secrets)
+
+```
+DATABASE_URL=          (auto-set by Replit PostgreSQL)
+JWT_SECRET=            (generate a random 64-char string)
+GEMINI_API_KEY=        (free key from https://aistudio.google.com/apikey)
+```
+
+---
+
+## EXPO APP CONFIG (app.json)
+
+```json
+{
+  "expo": {
+    "name": "PCOS Buddy",
+    "slug": "pcos-buddy",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#FAFAF9"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSCameraUsageDescription": "PCOS Buddy uses your camera to photograph meals for nutrition analysis."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#FAFAF9"
+      },
+      "permissions": ["CAMERA"]
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "PCOS Buddy uses your camera to photograph meals for nutrition analysis."
+        }
+      ]
+    ],
+    "scheme": "pcos-buddy"
+  }
+}
+```
+
+---
+
+## HOW TO TEST ON A REAL PHONE
+
+1. Build the app on Replit — the Expo dev server will start automatically
+2. Install **Expo Go** app on the test phone (free, from App Store or Google Play)
+3. Replit will show a QR code — scan it with Expo Go (Android) or the phone's camera (iOS)
+4. The app loads on the phone over your local network — fully native UI, camera access, and all
+5. Changes in Replit auto-reload on the phone (hot reload)
+
+**Important:** The phone and Replit must be on the same network, OR use Expo's tunnel mode (`npx expo start --tunnel`) if they're not.
+
+**Backend URL:** The Express API server runs on Replit's URL (e.g. `https://pcos-buddy.yourusername.repl.co`). Set this as `API_BASE_URL` in the app's environment/constants so the phone can reach the backend over the internet.
